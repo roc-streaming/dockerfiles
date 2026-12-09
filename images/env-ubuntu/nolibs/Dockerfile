@@ -8,10 +8,8 @@ RUN apt-get update
 RUN apt-get install -y \
     g++
 
-# For uv
-ADD https://astral.sh/uv/install.sh /uv-installer.sh
-RUN sh /uv-installer.sh && rm /uv-installer.sh
-ENV PATH="/root/.local/bin/:$PATH"
+# uv (https://docs.astral.sh/uv/guides/integration/docker/)
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
 # for 3rd-parties
 RUN apt-get install -y \
