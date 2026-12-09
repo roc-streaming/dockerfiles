@@ -24,15 +24,18 @@ RUN apt-get install -y \
     xz-utils
 
 ARG VERSION
-ARG DATE
 
 # toolchain
 RUN TOOLCHAIN="aarch64-none-linux-gnu"; \
     ARCH="x86_64"; \
     ARCHIVE="arm-gnu-toolchain-${VERSION}-${ARCH}-${TOOLCHAIN}"; \
-    MIRROR="https://developer.arm.com/-/media/Files/downloads"; \
-    wget -O - "${MIRROR}/gnu/${VERSION}/binrel/${ARCHIVE}.tar.xz" | \
-        tar -C /opt -xJf - && \
+    MIRROR="https://gitlab.arm.com/api/v4/projects/tooling%2Fgnu-toolchains-for-arm/packages/generic/gnu-toolchain"; \
+    cd /tmp && \
+    wget -O "${ARCHIVE}.tar.xz" "${MIRROR}/${VERSION}/${ARCHIVE}.tar.xz" && \
+    wget -O "${ARCHIVE}.tar.xz.sha256asc" "${MIRROR}/${VERSION}/${ARCHIVE}.tar.xz.sha256asc" && \
+    sha256sum -c "${ARCHIVE}.tar.xz.sha256asc" && \
+    tar -C /opt -xJf "${ARCHIVE}.tar.xz" && \
+    rm "${ARCHIVE}.tar.xz" "${ARCHIVE}.tar.xz.sha256asc" && \
     mv /opt/${ARCHIVE} /opt/toolchain
 
 # libc
