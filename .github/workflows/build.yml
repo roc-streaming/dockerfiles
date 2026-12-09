@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  linux-images:
+  linux-images-amd64:
     runs-on: ubuntu-latest
 
     strategy:
@@ -32,13 +32,14 @@ jobs:
           - env-android:jdk21
           - env-android:latest
           - env-archlinux
-          - env-debian
+          - env-debian:bookworm
+          - env-debian:trixie
+          - env-debian:latest
           - env-docs
           - env-fedora
           - env-flutter:android
           - env-flutter:linux
           - env-opensuse
-          - env-ubuntu:14.04
           - env-ubuntu:16.04
           - env-ubuntu:18.04
           - env-ubuntu:20.04
@@ -53,7 +54,7 @@ jobs:
           - toolchain-linux-android
           - toolchain-mips-openwrt-linux-atheros
 
-    name: linux/${{ matrix.image }}
+    name: amd64/linux/${{ matrix.image }}
 
     env:
       CACHE_FROM: /tmp/dockercache
@@ -67,7 +68,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.CACHE_FROM }}
-          key: ${{ runner.os }}-${{ matrix.image }}
+          key: ${{ runner.os }}-${{ matrix.image }}-amd64
 
       - name: Setup buildx
         run: |
@@ -89,10 +90,12 @@ jobs:
               | docker login --username "${{ secrets.DOCKER_USER }}" --password-stdin
             ./make.py --push \
               --cache-from=${{ env.CACHE_FROM }} --cache-to=${{ env.CACHE_TO }} \
+              --tag-suffix=-amd64 \
               ${{ matrix.image }}
           else
             ./make.py \
               --cache-from=${{ env.CACHE_FROM }} --cache-to=${{ env.CACHE_TO }} \
+              --tag-suffix=-amd64 \
               ${{ matrix.image }}
           fi
 
@@ -101,7 +104,109 @@ jobs:
         if: always()
         with:
           path: ${{ env.CACHE_TO }}
-          key: ${{ runner.os }}-${{ matrix.image }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ matrix.image }}-${{ github.sha }}-amd64
+
+  linux-images-arm64:
+    runs-on: ubuntu-24.04-arm
+
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - env-debian:bookworm
+          - env-debian:trixie
+          - env-debian:latest
+          - env-ubuntu:24.04
+          - env-ubuntu:26.04
+          - env-ubuntu:latest
+
+    name: arm64/linux/${{ matrix.image }}
+
+    env:
+      CACHE_FROM: /tmp/dockercache
+      CACHE_TO: /tmp/dockercache-new
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.CACHE_FROM }}
+          key: ${{ runner.os }}-${{ matrix.image }}-arm64
+
+      - name: Setup buildx
+        run: |
+          docker buildx create --use
+
+      - name: Detect env
+        if: |
+          github.repository_owner == 'roc-streaming' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main'
+        run: |
+          echo "ENABLE_PUSH=1" >> $GITHUB_ENV
+
+      - name: Run docker
+        run: |
+          set -x
+          if [[ $ENABLE_PUSH = 1 ]]; then \
+            echo "${{ secrets.DOCKER_PASSWORD }}" \
+              | docker login --username "${{ secrets.DOCKER_USER }}" --password-stdin
+            ./make.py --push \
+              --cache-from=${{ env.CACHE_FROM }} --cache-to=${{ env.CACHE_TO }} \
+              --tag-suffix=-arm64 \
+              ${{ matrix.image }}
+          else
+            ./make.py \
+              --cache-from=${{ env.CACHE_FROM }} --cache-to=${{ env.CACHE_TO }} \
+              --tag-suffix=-arm64 \
+              ${{ matrix.image }}
+          fi
+
+      - name: Save cache
+        uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ${{ env.CACHE_TO }}
+          key: ${{ runner.os }}-${{ matrix.image }}-${{ github.sha }}-arm64
+
+  # Combine arch-specific tags into multi-arch manifests
+  multiarch-manifest:
+    needs: [linux-images-arm64, linux-images-amd64]
+    runs-on: ubuntu-latest
+    if: |
+      github.repository_owner == 'roc-streaming' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - env-debian:bookworm
+          - env-debian:trixie
+          - env-debian:latest
+          - env-ubuntu:24.04
+          - env-ubuntu:26.04
+          - env-ubuntu:latest
+
+    name: manifest/${{ matrix.image }}
+
+    steps:
+      - name: Login to Docker Hub
+        run: |
+          echo "${{ secrets.DOCKER_PASSWORD }}" \
+            | docker login --username "${{ secrets.DOCKER_USER }}" --password-stdin
+
+      - name: Create and push manifest
+        run: |
+          set -x
+          IMAGE="roc-streaming/${{ matrix.image }}"
+          docker manifest create "${IMAGE}" \
+            "${IMAGE}-amd64" \
+            "${IMAGE}-arm64"
+          docker manifest push "${IMAGE}"
 
   windows-images:
     runs-on: windows-latest

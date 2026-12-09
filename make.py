@@ -32,6 +32,7 @@ parser.add_argument('-C', '--no-cache', action='store_true', help="pass --no-cac
 parser.add_argument('-P', '--no-pull', action='store_true', help="don't pass --pull to docker build")
 parser.add_argument('--cache-from', type=str, help="from where to load buildx cache")
 parser.add_argument('--cache-to', type=str, help="to where to save buildx cache")
+parser.add_argument('--tag-suffix', type=str, default='', help="suffix to append to image tags (e.g. -amd64, -arm64)")
 parser.add_argument('image', nargs='*', default=None)
 
 args = parser.parse_args()
@@ -83,7 +84,9 @@ for image in images:
             if osname != platform.system().lower():
                 continue
 
-            print_msg(f'processing image {image_fullname}:{tag}')
+            full_tag = f'{tag}{args.tag_suffix}'
+
+            print_msg(f'processing image {image_fullname}:{full_tag}')
             print_cmd(f'cd {image_dir}')
 
             if platform.system() != 'Windows':
@@ -105,7 +108,7 @@ for image in images:
 
             docker_args += [
                 '-f', dockerfile,
-                '-t', f'{image_fullname}:{tag}',
+                '-t', f'{image_fullname}:{full_tag}',
             ]
 
             if build_args:
@@ -117,6 +120,6 @@ for image in images:
             run_cmd('docker', *docker_args)
 
             if args.push:
-                run_cmd('docker', 'push', f'{image_fullname}:{tag}')
+                run_cmd('docker', 'push', f'{image_fullname}:{full_tag}')
 
     os.chdir('../..')

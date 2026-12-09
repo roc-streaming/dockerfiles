@@ -23,7 +23,14 @@ RUN apt-get install -y \
     g++-10 \
     git \
     python \
+    curl \
+    ca-certificates \
     valgrind
+
+# For uv
+ADD https://astral.sh/uv/install.sh /uv-installer.sh
+RUN sh /uv-installer.sh && rm /uv-installer.sh
+ENV PATH="/root/.local/bin/:$PATH"
 
 # for 3rd-parties
 RUN apt-get install -y \
