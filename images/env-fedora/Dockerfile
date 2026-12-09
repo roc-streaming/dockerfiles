@@ -1,11 +1,19 @@
 FROM fedora:latest
 
+# https://docs.astral.sh/uv/guides/integration/docker/
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
 # compilers and tools
 RUN dnf install -y \
     ccache \
     gcc-c++ \
     git \
-    python
+    python3
+
+# For uv
+ADD https://astral.sh/uv/install.sh /uv-installer.sh
+RUN sh /uv-installer.sh && rm /uv-installer.sh
+ENV PATH="/root/.local/bin/:$PATH"
 
 # for 3rd-parties
 RUN dnf install -y \

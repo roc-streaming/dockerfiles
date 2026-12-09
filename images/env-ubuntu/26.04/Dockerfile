@@ -22,7 +22,14 @@ RUN apt-get install -y \
     g++-15 \
     git \
     python3 \
+    curl \
+    ca-certificates \
     valgrind
+
+# For uv
+ADD https://astral.sh/uv/install.sh /uv-installer.sh
+RUN sh /uv-installer.sh && rm /uv-installer.sh
+ENV PATH="/root/.local/bin/:$PATH"
 
 # for 3rd-parties
 RUN apt-get install -y \
@@ -55,3 +62,12 @@ RUN apt-get install -y \
     pulseaudio \
     ragel \
     scons
+
+# for pipewire
+RUN apt-get install -y \
+    libpipewire-0.3-dev \
+    libspa-0.2-dev \
+    pipewire \
+    pipewire-bin \
+    wireplumber \
+    dbus
