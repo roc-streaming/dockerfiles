@@ -20,58 +20,113 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  linux-images-amd64:
+  # Images that exist only for x86_64 (toolchain-* images contain x86_64 binaries).
+  linux-x86-images:
     runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
       matrix:
-        image:
-          - env-alpine
-          - env-android:jdk17
-          - env-android:jdk21
-          - env-android:latest
-          - env-archlinux
-          - env-debian:bookworm
-          - env-debian:trixie
-          - env-debian:latest
-          - env-docs
-          - env-fedora
-          - env-flutter:android
-          - env-flutter:linux
-          - env-opensuse
-          - env-ubuntu:16.04
-          - env-ubuntu:18.04
-          - env-ubuntu:20.04
-          - env-ubuntu:22.04
-          - env-ubuntu:24.04
-          - env-ubuntu:26.04
-          - env-ubuntu:latest
-          - env-ubuntu:nolibs
-          - toolchain-aarch64-linux-gnu
-          - toolchain-arm-linux-gnueabihf
-          - toolchain-linux-android
-          - toolchain-mips-openwrt-linux-atheros
+        include:
+          - image: env-alpine
+            tag: latest
 
-    name: amd64/linux/${{ matrix.image }}
+          - image: env-android
+            tag: jdk17
+            build-args: |
+              OPENJDK=eclipse-temurin:17-jdk-jammy
 
-    env:
-      CACHE_FROM: /tmp/dockercache
-      CACHE_TO: /tmp/dockercache-new
+          - image: env-android
+            tag: jdk21
+            latest: true
+            build-args: |
+              OPENJDK=eclipse-temurin:21-jdk-jammy
+
+          - image: env-archlinux
+            tag: latest
+
+          - image: env-docs
+            tag: latest
+
+          - image: env-fedora
+            tag: latest
+
+          - image: env-flutter
+            tag: android
+            dockerfile: Dockerfile.android
+
+          - image: env-flutter
+            tag: linux
+            dockerfile: Dockerfile.linux
+
+          - image: env-opensuse
+            tag: latest
+
+          - image: env-ubuntu
+            dir: "16.04"
+
+          - image: env-ubuntu
+            dir: "18.04"
+
+          - image: env-ubuntu
+            dir: "20.04"
+
+          - image: env-ubuntu
+            dir: "22.04"
+
+          - image: env-ubuntu
+            dir: nolibs
+
+          - image: toolchain-aarch64-linux-gnu
+            tag: gcc-14.2
+            latest: true
+            build-args: |
+              VERSION=14.2.rel1
+
+          - image: toolchain-arm-linux-gnueabihf
+            tag: gcc-14.2
+            latest: true
+            build-args: |
+              VERSION=14.2.rel1
+
+          - image: toolchain-linux-android
+            tag: ndk21
+            build-args: |
+              NDK=21
+              PLATFORM=linux-x86_64
+
+          - image: toolchain-linux-android
+            tag: ndk26
+            latest: true
+            build-args: |
+              NDK=26d
+              PLATFORM=linux
+
+          - image: toolchain-mips-openwrt-linux-atheros
+            dir: "17.01"
+            build-args: |
+              OPENWRT=17.01.7
+              MUSL=1.1.16
+              GCC=5.4.0
+
+          - image: toolchain-mips-openwrt-linux-atheros
+            dir: "24.10"
+            build-args: |
+              OPENWRT=24.10.0
+              GCC=13.3.0
+
+          - image: toolchain-mips-openwrt-linux-atheros
+            dir: "25.12"
+            latest: true
+            build-args: |
+              OPENWRT=25.12.6
+              GCC=14.3.0
+
+    name: x86/${{ matrix.image }}:${{ matrix.tag || matrix.dir }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Restore cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.CACHE_FROM }}
-          key: ${{ runner.os }}-${{ matrix.image }}-amd64
-
-      - name: Setup buildx
-        run: |
-          docker buildx create --use
 
       - name: Detect env
         if: |
@@ -81,132 +136,94 @@ jobs:
         run: |
           echo "ENABLE_PUSH=1" >> $GITHUB_ENV
 
-      - name: Run docker
-        run: |
-          set -x
-          if [[ $ENABLE_PUSH = 1 ]]; then \
-            echo "${{ secrets.DOCKER_PASSWORD }}" \
-              | docker login --username "${{ secrets.DOCKER_USER }}" --password-stdin
-            ./make.py --push \
-              --cache-from=${{ env.CACHE_FROM }} --cache-to=${{ env.CACHE_TO }} \
-              --tag-suffix=-amd64 \
-              ${{ matrix.image }}
-          else
-            ./make.py \
-              --cache-from=${{ env.CACHE_FROM }} --cache-to=${{ env.CACHE_TO }} \
-              --tag-suffix=-amd64 \
-              ${{ matrix.image }}
-          fi
-
-      - name: Save cache
-        uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: ${{ env.CACHE_TO }}
-          key: ${{ runner.os }}-${{ matrix.image }}-${{ github.sha }}-amd64
-
-  linux-images-arm64:
-    runs-on: ubuntu-24.04-arm
-
-    strategy:
-      fail-fast: false
-      matrix:
-        image:
-          - env-debian:bookworm
-          - env-debian:trixie
-          - env-debian:latest
-          - env-ubuntu:24.04
-          - env-ubuntu:26.04
-          - env-ubuntu:latest
-
-    name: arm64/linux/${{ matrix.image }}
-
-    env:
-      CACHE_FROM: /tmp/dockercache
-      CACHE_TO: /tmp/dockercache-new
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Restore cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.CACHE_FROM }}
-          key: ${{ runner.os }}-${{ matrix.image }}-arm64
-
       - name: Setup buildx
-        run: |
-          docker buildx create --use
+        uses: roc-streaming/setup-buildx-action@v4
 
-      - name: Detect env
-        if: |
-          github.repository_owner == 'roc-streaming' &&
-          github.event_name == 'push' &&
-          github.ref == 'refs/heads/main'
-        run: |
-          echo "ENABLE_PUSH=1" >> $GITHUB_ENV
-
-      - name: Run docker
-        run: |
-          set -x
-          if [[ $ENABLE_PUSH = 1 ]]; then \
-            echo "${{ secrets.DOCKER_PASSWORD }}" \
-              | docker login --username "${{ secrets.DOCKER_USER }}" --password-stdin
-            ./make.py --push \
-              --cache-from=${{ env.CACHE_FROM }} --cache-to=${{ env.CACHE_TO }} \
-              --tag-suffix=-arm64 \
-              ${{ matrix.image }}
-          else
-            ./make.py \
-              --cache-from=${{ env.CACHE_FROM }} --cache-to=${{ env.CACHE_TO }} \
-              --tag-suffix=-arm64 \
-              ${{ matrix.image }}
-          fi
-
-      - name: Save cache
-        uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: ${{ env.CACHE_TO }}
-          key: ${{ runner.os }}-${{ matrix.image }}-${{ github.sha }}-arm64
-
-  # Combine arch-specific tags into multi-arch manifests
-  multiarch-manifest:
-    needs: [linux-images-arm64, linux-images-amd64]
-    runs-on: ubuntu-latest
-    if: |
-      github.repository_owner == 'roc-streaming' &&
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/main'
-    strategy:
-      fail-fast: false
-      matrix:
-        image:
-          - env-debian:bookworm
-          - env-debian:trixie
-          - env-debian:latest
-          - env-ubuntu:24.04
-          - env-ubuntu:26.04
-          - env-ubuntu:latest
-
-    name: manifest/${{ matrix.image }}
-
-    steps:
       - name: Login to Docker Hub
-        run: |
-          echo "${{ secrets.DOCKER_PASSWORD }}" \
-            | docker login --username "${{ secrets.DOCKER_USER }}" --password-stdin
+        if: env.ENABLE_PUSH == '1'
+        uses: roc-streaming/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USER }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
 
-      - name: Create and push manifest
-        run: |
-          set -x
-          IMAGE="roc-streaming/${{ matrix.image }}"
-          docker manifest create "${IMAGE}" \
-            "${IMAGE}-amd64" \
-            "${IMAGE}-arm64"
-          docker manifest push "${IMAGE}"
+      - name: Build and push
+        uses: roc-streaming/build-push-action@v7
+        with:
+          context: images/${{ matrix.image }}/${{ matrix.dir || '.' }}
+          file: images/${{ matrix.image }}/${{ matrix.dir || '.' }}/${{ matrix.dockerfile || 'Dockerfile' }}
+          build-args: ${{ matrix.build-args }}
+          tags: |
+            rocstreaming/${{ matrix.image }}:${{ matrix.tag || matrix.dir }}
+            ${{ matrix.latest && format('rocstreaming/{0}:latest', matrix.image) || '' }}
+          platforms: linux/amd64
+          pull: true
+          push: ${{ env.ENABLE_PUSH == '1' }}
+          cache-from: type=gha,scope=${{ matrix.image }}:${{ matrix.tag || matrix.dir }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}:${{ matrix.tag || matrix.dir }}
 
+  # Images built for both x86_64 and arm64, on a single runner. Arm64 is
+  # built under QEMU. Buildx pushes them as multi-arch images, so no per-arch
+  # tags or separate manifest job are needed.
+  linux-multiarch-images:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: env-debian
+            version: bookworm
+          - image: env-debian
+            version: trixie
+            latest: true
+          - image: env-ubuntu
+            version: "24.04"
+          - image: env-ubuntu
+            version: "26.04"
+            latest: true
+
+    name: multiarch/${{ matrix.image }}:${{ matrix.version }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Detect env
+        if: |
+          github.repository_owner == 'roc-streaming' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main'
+        run: |
+          echo "ENABLE_PUSH=1" >> $GITHUB_ENV
+
+      - name: Setup QEMU
+        uses: roc-streaming/setup-qemu-action@v4
+
+      - name: Setup buildx
+        uses: roc-streaming/setup-buildx-action@v4
+
+      - name: Login to Docker Hub
+        if: env.ENABLE_PUSH == '1'
+        uses: roc-streaming/login-action@v4
+        with:
+          username: ${{ secrets.DOCKER_USER }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build and push
+        uses: roc-streaming/build-push-action@v7
+        with:
+          context: images/${{ matrix.image }}/${{ matrix.version }}
+          file: images/${{ matrix.image }}/${{ matrix.version }}/Dockerfile
+          tags: |
+            rocstreaming/${{ matrix.image }}:${{ matrix.version }}
+            ${{ matrix.latest && format('rocstreaming/{0}:latest', matrix.image) || '' }}
+          platforms: linux/amd64,linux/arm64
+          pull: true
+          push: ${{ env.ENABLE_PUSH == '1' }}
+          cache-from: type=gha,scope=${{ matrix.image }}:${{ matrix.version }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}:${{ matrix.version }}
+
+  # Windows images use classic docker build and are built via make.py.
   windows-images:
     runs-on: windows-latest
 
@@ -229,7 +246,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.CACHE_DIR }}
-          key: ${{ runner.os }}-${{ matrix.image }}
+          key: ${{ runner.os }}-${{ matrix.image }}-${{ github.sha }}
 
       - name: Load images
         run: |
