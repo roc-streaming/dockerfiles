@@ -30,9 +30,6 @@ parser.add_argument('-n', '--dry-run', action='store_true', help="don't run comm
 parser.add_argument('-p', '--push', action='store_true', help="push image after building")
 parser.add_argument('-C', '--no-cache', action='store_true', help="pass --no-cache to docker build")
 parser.add_argument('-P', '--no-pull', action='store_true', help="don't pass --pull to docker build")
-parser.add_argument('--cache-from', type=str, help="from where to load buildx cache")
-parser.add_argument('--cache-to', type=str, help="to where to save buildx cache")
-parser.add_argument('--tag-suffix', type=str, default='', help="suffix to append to image tags (e.g. -amd64, -arm64)")
 parser.add_argument('image', nargs='*', default=None)
 
 args = parser.parse_args()
@@ -84,9 +81,7 @@ for image in images:
             if osname != platform.system().lower():
                 continue
 
-            full_tag = f'{tag}{args.tag_suffix}'
-
-            print_msg(f'processing image {image_fullname}:{full_tag}')
+            print_msg(f'processing image {image_fullname}:{tag}')
             print_cmd(f'cd {image_dir}')
 
             if platform.system() != 'Windows':
@@ -98,17 +93,10 @@ for image in images:
                 docker_args += ['--pull']
             if args.no_cache:
                 docker_args += ['--no-cache']
-            else:
-                if args.cache_from and os.path.exists(os.path.join(args.cache_from, 'index.json')):
-                    docker_args += ['--cache-from', f'type=local,src={args.cache_from}']
-                if args.cache_to:
-                    if not DRY_RUN:
-                        os.makedirs(args.cache_to, exist_ok=True)
-                    docker_args += ['--cache-to', f'type=local,dest={args.cache_to}']
 
             docker_args += [
                 '-f', dockerfile,
-                '-t', f'{image_fullname}:{full_tag}',
+                '-t', f'{image_fullname}:{tag}',
             ]
 
             if build_args:
@@ -120,6 +108,6 @@ for image in images:
             run_cmd('docker', *docker_args)
 
             if args.push:
-                run_cmd('docker', 'push', f'{image_fullname}:{full_tag}')
+                run_cmd('docker', 'push', f'{image_fullname}:{tag}')
 
     os.chdir('../..')
