@@ -39,6 +39,7 @@ RUN pacman --noconfirm -S \
     libpulse \
     libsndfile \
     libunwind \
+    libebur128 \
     libuv \
     openssl \
     ragel \
